@@ -1,0 +1,32 @@
+# ============================================================================
+# Dependências - Projeto de Segmentação (Portrait Mode)
+# Python 3.10+ recomendado
+# ============================================================================
+
+# Deep Learning Core (PyTorch com suporte CUDA para RTX 3050)
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Segmentação
+segmentation-models-pytorch>=0.3.3
+
+# Dataset COCO
+pycocotools>=2.0.7
+
+# Processamento de Imagem e Augmentation
+opencv-python>=4.8.0
+albumentations>=1.3.1
+
+# Computação Científica
+numpy>=1.24.0
+pandas>=2.0.0
+
+# Visualização
+matplotlib>=3.7.0
+
+# Utilitários
+tqdm>=4.65.0
+
+# Jupyter (se quiser rodar notebooks)
+jupyter>=1.0.0
+ipykernel>=6.25.0
