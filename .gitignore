@@ -1,10 +1,11 @@
 # Dataset (muito grande para GitHub)
 val2017/
 annotations/
-*.json
+archive/
 
-# Checkpoints (arquivos .pth grandes)
+# Checkpoints e pesos (arquivos grandes)
 checkpoints/
+*.pth
 
 # Python
 __pycache__/

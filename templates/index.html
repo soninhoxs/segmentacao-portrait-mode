@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portrait Mode — Segmentação de Pessoas</title>
+  <style>
+    :root {
+      --bg:      #0f1117;
+      --surface: #1a1d27;
+      --card:    #22263a;
+      --border:  #2e3250;
+      --accent:  #6c63ff;
+      --accent2: #a78bfa;
+      --green:   #34d399;
+      --text:    #e2e8f0;
+      --muted:   #8892a4;
+      --radius:  14px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px 64px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    header p {
+      color: var(--muted);
+      margin-top: 6px;
+      font-size: .95rem;
+    }
+
+    /* ── Main card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 28px;
+    }
+
+    /* ── Drop zone ── */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 52px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(108,99,255,.06);
+    }
+    #drop-zone svg { color: var(--accent2); margin-bottom: 12px; }
+    #drop-zone p   { color: var(--muted); font-size: .95rem; }
+    #drop-zone strong { color: var(--text); }
+    #file-input { display: none; }
+
+    #preview-wrap {
+      display: none;
+      margin-top: 16px;
+      text-align: center;
+    }
+    #preview-wrap img {
+      max-height: 220px;
+      max-width: 100%;
+      border-radius: 8px;
+      object-fit: contain;
+      border: 1px solid var(--border);
+    }
+    #file-name {
+      color: var(--muted);
+      font-size: .85rem;
+      margin-top: 6px;
+    }
+
+    /* ── Controls ── */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 24px;
+    }
+    @media (max-width: 560px) { .controls { grid-template-columns: 1fr; } }
+
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: .85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .control-group label span { color: var(--accent2); font-weight: 600; }
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    /* ── Button ── */
+    #btn-process {
+      display: block;
+      width: 100%;
+      margin-top: 24px;
+      padding: 14px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    #btn-process:hover:not(:disabled) { opacity: .88; transform: translateY(-1px); }
+    #btn-process:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: none;
+      width: 22px; height: 22px;
+      border: 3px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      margin: 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results ── */
+    #results { display: none; }
+
+    .stat-bar {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 20px;
+      flex: 1;
+      min-width: 120px;
+    }
+    .stat .label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .stat .value { font-size: 1.4rem; font-weight: 700; color: var(--green); margin-top: 2px; }
+
+    .grid-results {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 600px) { .grid-results { grid-template-columns: 1fr; } }
+
+    .result-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .result-item .label-bar {
+      padding: 10px 14px;
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .result-item img {
+      width: 100%;
+      display: block;
+      object-fit: contain;
+      background: #111;
+    }
+
+    /* highlight the portrait result */
+    .result-item.highlight { border-color: var(--accent); }
+    .result-item.highlight .label-bar { color: var(--accent2); }
+
+    /* ── Download btn ── */
+    .dl-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: .75rem;
+      padding: 3px 10px;
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+    }
+    .dl-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+    /* ── Error toast ── */
+    #error-msg {
+      display: none;
+      background: rgba(239,68,68,.12);
+      border: 1px solid rgba(239,68,68,.4);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-top: 16px;
+      color: #fca5a5;
+      font-size: .9rem;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0;
+      width: 100%;
+      max-width: 900px;
+    }
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: .95rem;
+      font-weight: 600;
+      padding: 10px 20px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color .2s, border-color .2s;
+    }
+    .tab-btn.active {
+      color: var(--accent2);
+      border-bottom-color: var(--accent2);
+    }
+    .tab-panel { display: none; width: 100%; max-width: 900px; }
+    .tab-panel.active { display: block; }
+
+    /* ── Webcam ── */
+    .webcam-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    @media (max-width: 640px) { .webcam-layout { grid-template-columns: 1fr; } }
+
+    .webcam-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .webcam-box.highlight { border-color: var(--accent); }
+    .webcam-box .label-bar {
+      padding: 10px 14px;
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      border-bottom: 1px solid var(--border);
+    }
+    .webcam-box.highlight .label-bar { color: var(--accent2); }
+    .webcam-box video,
+    .webcam-box img,
+    .webcam-box canvas {
+      width: 100%;
+      display: block;
+      background: #111;
+      min-height: 180px;
+      object-fit: contain;
+    }
+
+    .cam-controls {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .cam-btn {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: var(--radius);
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s;
+    }
+    .cam-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .cam-btn.primary { background: linear-gradient(135deg, var(--accent), #8b5cf6); color: #fff; }
+    .cam-btn.danger  { background: rgba(239,68,68,.15); color: #fca5a5; border: 1px solid rgba(239,68,68,.3); }
+
+    .cam-status {
+      margin-top: 10px;
+      font-size: .82rem;
+      color: var(--muted);
+      min-height: 18px;
+    }
+    .cam-status.ok  { color: var(--green); }
+    .cam-status.err { color: #fca5a5; }
+
+    #cam-fps-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    #cam-fps-wrap label { font-size: .82rem; color: var(--muted); white-space: nowrap; }
+    #cam-fps-wrap input[type=range] { flex: 1; accent-color: var(--accent); }
+    #cam-fps-wrap span { font-size: .82rem; color: var(--accent2); font-weight: 600; width: 40px; }
+
+    /* ── Footer ── */
+    footer {
+      margin-top: 40px;
+      color: var(--muted);
+      font-size: .8rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🎭 Portrait Mode</h1>
+    <p>Segmentação de pessoas com U-Net (ResNet34) treinada no COCO — val IoU 0.7287</p>
+  </header>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('upload', this)">Foto / Upload</button>
+    <button class="tab-btn"        onclick="switchTab('webcam', this)">Camera ao Vivo</button>
+  </div>
+
+  <!-- ═══ TAB: Upload ═══ -->
+  <div class="tab-panel active" id="tab-upload">
+  <!-- Upload card -->
+  <div class="card">
+    <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="none"
+           viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+      </svg>
+      <p><strong>Arraste uma foto aqui</strong> ou clique para selecionar</p>
+      <p style="font-size:.8rem; margin-top:4px">JPG, PNG, WEBP — máximo 16 MB</p>
+    </div>
+    <input type="file" id="file-input" accept="image/*" />
+
+    <div id="preview-wrap">
+      <img id="preview-img" src="" alt="prévia" />
+      <div id="file-name"></div>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label>Intensidade do Blur <span id="blur-val">51</span></label>
+        <input type="range" id="blur-range" min="11" max="151" step="2" value="51"
+               oninput="document.getElementById('blur-val').textContent=this.value" />
+      </div>
+      <div class="control-group">
+        <label>Limiar de Máscara <span id="thresh-val">0.50</span></label>
+        <input type="range" id="thresh-range" min="0.1" max="0.9" step="0.01" value="0.50"
+               oninput="document.getElementById('thresh-val').textContent=parseFloat(this.value).toFixed(2)" />
+      </div>
+    </div>
+
+    <button id="btn-process" disabled onclick="processImage()">
+      <span id="btn-text">Selecione uma imagem</span>
+      <div class="spinner" id="spinner"></div>
+    </button>
+
+    <div id="error-msg"></div>
+  </div>
+
+  <!-- Results -->
+  <div class="card" id="results">
+    <div class="stat-bar">
+      <div class="stat">
+        <div class="label">Cobertura de Pessoa</div>
+        <div class="value" id="stat-coverage">—</div>
+      </div>
+      <div class="stat">
+        <div class="label">Resolução Original</div>
+        <div class="value" id="stat-res">—</div>
+      </div>
+      <div class="stat">
+        <div class="label">Modelo</div>
+        <div class="value" style="font-size:.95rem; color:var(--accent2)">U-Net ResNet34</div>
+      </div>
+    </div>
+
+    <div class="grid-results">
+      <div class="result-item">
+        <div class="label-bar">
+          Original
+          <button class="dl-btn" onclick="downloadImg('original','original.jpg')">⬇ Baixar</button>
+        </div>
+        <img id="res-original" src="" alt="original" />
+      </div>
+      <div class="result-item">
+        <div class="label-bar">
+          Máscara Predita
+          <button class="dl-btn" onclick="downloadImg('mask','mascara.jpg')">⬇ Baixar</button>
+        </div>
+        <img id="res-mask" src="" alt="máscara" />
+      </div>
+      <div class="result-item">
+        <div class="label-bar">
+          Contorno
+          <button class="dl-btn" onclick="downloadImg('contorno','contorno.jpg')">⬇ Baixar</button>
+        </div>
+        <img id="res-contorno" src="" alt="contorno" />
+      </div>
+      <div class="result-item highlight">
+        <div class="label-bar">
+          ✨ Portrait Mode
+          <button class="dl-btn" onclick="downloadImg('portrait','portrait.jpg')">⬇ Baixar</button>
+        </div>
+        <img id="res-portrait" src="" alt="portrait" />
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /tab-upload -->
+
+  <!-- ═══ TAB: Webcam ═══ -->
+  <div class="tab-panel" id="tab-webcam">
+    <div class="card">
+
+      <div class="webcam-layout">
+        <div class="webcam-box">
+          <div class="label-bar">Camera</div>
+          <video id="cam-video" autoplay playsinline muted></video>
+        </div>
+        <div class="webcam-box highlight">
+          <div class="label-bar">Portrait Mode (ao vivo)</div>
+          <img id="cam-result" src="" alt="resultado" style="min-height:180px" />
+        </div>
+      </div>
+
+      <div id="cam-fps-wrap">
+        <label>Intervalo entre frames:</label>
+        <input type="range" id="cam-interval" min="500" max="5000" step="250" value="1500"
+               oninput="document.getElementById('cam-interval-val').textContent=(this.value/1000).toFixed(2)+'s'" />
+        <span id="cam-interval-val">1.50s</span>
+      </div>
+
+      <div class="controls" style="margin-top:16px">
+        <div class="control-group">
+          <label>Intensidade do Blur <span id="cam-blur-val">51</span></label>
+          <input type="range" id="cam-blur" min="11" max="151" step="2" value="51"
+                 oninput="document.getElementById('cam-blur-val').textContent=this.value" />
+        </div>
+        <div class="control-group">
+          <label>Limiar de Mascara <span id="cam-thresh-val">0.50</span></label>
+          <input type="range" id="cam-thresh" min="0.1" max="0.9" step="0.01" value="0.50"
+                 oninput="document.getElementById('cam-thresh-val').textContent=parseFloat(this.value).toFixed(2)" />
+        </div>
+      </div>
+
+      <div class="cam-controls">
+        <button class="cam-btn primary" id="btn-cam-start" onclick="startCam()">Ligar Camera</button>
+        <button class="cam-btn danger"  id="btn-cam-stop"  onclick="stopCam()" disabled>Parar</button>
+      </div>
+
+      <div class="cam-status" id="cam-status">Camera desligada.</div>
+    </div>
+  </div><!-- /tab-webcam -->
+
+  <footer>
+    Fine-tuning COCO 2017 · 50 epochs · val IoU 0.7287 · RTX 3050 6 GB
+  </footer>
+
+  <script>
+    const dropZone   = document.getElementById('drop-zone');
+    const fileInput  = document.getElementById('file-input');
+    const btnProcess = document.getElementById('btn-process');
+    const btnText    = document.getElementById('btn-text');
+    const spinner    = document.getElementById('spinner');
+    const results    = document.getElementById('results');
+    const errorMsg   = document.getElementById('error-msg');
+
+    const imgData = {};   // { original, mask, contorno, portrait } base64
+
+    // Drag & drop
+    dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showError('Por favor, envie um arquivo de imagem (JPG, PNG, WEBP).');
+        return;
+      }
+      hideError();
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('preview-img').src = e.target.result;
+        document.getElementById('file-name').textContent = `${file.name}  (${(file.size/1024/1024).toFixed(2)} MB)`;
+        document.getElementById('preview-wrap').style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+      btnProcess.disabled = false;
+      btnText.textContent = 'Processar Imagem';
+      results.style.display = 'none';
+      fileInput._selectedFile = file;
+    }
+
+    async function processImage() {
+      const file = fileInput._selectedFile || fileInput.files[0];
+      if (!file) return;
+
+      setLoading(true);
+      hideError();
+
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('blur_intensity', document.getElementById('blur-range').value);
+      formData.append('threshold', document.getElementById('thresh-range').value);
+
+      try {
+        const resp = await fetch('/predict', { method: 'POST', body: formData });
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+          showError(data.error || 'Erro ao processar imagem.');
+          return;
+        }
+
+        // Save for download
+        imgData.original  = data.original;
+        imgData.mask      = data.mask;
+        imgData.contorno  = data.contorno;
+        imgData.portrait  = data.portrait;
+
+        document.getElementById('res-original').src  = 'data:image/jpeg;base64,' + data.original;
+        document.getElementById('res-mask').src       = 'data:image/jpeg;base64,' + data.mask;
+        document.getElementById('res-contorno').src   = 'data:image/jpeg;base64,' + data.contorno;
+        document.getElementById('res-portrait').src   = 'data:image/jpeg;base64,' + data.portrait;
+
+        document.getElementById('stat-coverage').textContent = data.coverage + '%';
+        document.getElementById('stat-res').textContent = `${data.width} × ${data.height}`;
+
+        results.style.display = 'block';
+        results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      } catch (err) {
+        showError('Falha na conexão com o servidor: ' + err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function setLoading(on) {
+      btnProcess.disabled = on;
+      btnText.style.display = on ? 'none' : 'inline';
+      spinner.style.display = on ? 'block' : 'none';
+    }
+
+    function showError(msg) {
+      errorMsg.textContent = '⚠ ' + msg;
+      errorMsg.style.display = 'block';
+    }
+    function hideError() { errorMsg.style.display = 'none'; }
+
+    function downloadImg(key, filename) {
+      if (!imgData[key]) return;
+      const a = document.createElement('a');
+      a.href = 'data:image/jpeg;base64,' + imgData[key];
+      a.download = filename;
+      a.click();
+    }
+
+    // ── Tab switching ──────────────────────────────────────────────────────────
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name !== 'webcam') stopCam();
+    }
+
+    // ── Webcam ─────────────────────────────────────────────────────────────────
+    let camStream   = null;
+    let camTimer    = null;
+    let camBusy     = false;
+    const camVideo  = document.getElementById('cam-video');
+    const camResult = document.getElementById('cam-result');
+    const camStatus = document.getElementById('cam-status');
+    const offscreen = document.createElement('canvas');
+
+    function setCamStatus(msg, cls = '') {
+      camStatus.className = 'cam-status ' + cls;
+      camStatus.textContent = msg;
+    }
+
+    async function startCam() {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        camVideo.srcObject = camStream;
+        await camVideo.play();
+        document.getElementById('btn-cam-start').disabled = true;
+        document.getElementById('btn-cam-stop').disabled  = false;
+        setCamStatus('Camera ligada — processando frames...', 'ok');
+        scheduleFrame();
+      } catch (e) {
+        setCamStatus('Erro ao acessar camera: ' + e.message, 'err');
+      }
+    }
+
+    function stopCam() {
+      clearTimeout(camTimer);
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      camVideo.srcObject = null;
+      document.getElementById('btn-cam-start').disabled = false;
+      document.getElementById('btn-cam-stop').disabled  = true;
+      setCamStatus('Camera desligada.');
+    }
+
+    function scheduleFrame() {
+      const interval = parseInt(document.getElementById('cam-interval').value, 10);
+      camTimer = setTimeout(captureAndSend, interval);
+    }
+
+    async function captureAndSend() {
+      if (!camStream || camBusy) { if (camStream) scheduleFrame(); return; }
+      camBusy = true;
+
+      offscreen.width  = camVideo.videoWidth  || 640;
+      offscreen.height = camVideo.videoHeight || 480;
+      offscreen.getContext('2d').drawImage(camVideo, 0, 0);
+
+      offscreen.toBlob(async blob => {
+        const fd = new FormData();
+        fd.append('image', blob, 'frame.jpg');
+        fd.append('blur_intensity', document.getElementById('cam-blur').value);
+        fd.append('threshold',      document.getElementById('cam-thresh').value);
+
+        try {
+          setCamStatus('Processando...', '');
+          const resp = await fetch('/predict', { method: 'POST', body: fd });
+          const data = await resp.json();
+          if (data.portrait) {
+            camResult.src = 'data:image/jpeg;base64,' + data.portrait;
+            setCamStatus(`OK — cobertura: ${data.coverage}%  (${data.width}×${data.height})`, 'ok');
+          } else {
+            setCamStatus('Sem resposta valida do servidor.', 'err');
+          }
+        } catch (e) {
+          setCamStatus('Erro de conexao: ' + e.message, 'err');
+        } finally {
+          camBusy = false;
+          if (camStream) scheduleFrame();
+        }
+      }, 'image/jpeg', 0.85);
+    }
+  </script>
+</body>
+</html>

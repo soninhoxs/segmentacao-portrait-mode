@@ -4,12 +4,13 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red.svg)
+![Flask](https://img.shields.io/badge/Flask-API-lightgrey.svg)
 ![License](https://img.shields.io/badge/License-MIT-green.svg)
 
 **Desenvolvido por:** [@soninhoxs](https://github.com/soninhoxs)  
 **2026**
 
-[Demo](#) • [Características](#-características) • [Instalação](#-instalação) • [Resultados](#-resultados-do-modelo) • [Arquitetura](#️-arquitetura)
+[Características](#-características) • [Instalação](#-instalação) • [API](#-api) • [Resultados](#-resultados-do-modelo) • [Arquitetura](#️-arquitetura)
 
 ---
 
@@ -18,21 +19,13 @@
 | Métrica | Valor |
 |---------|-------|
 | **Modelo** | U-Net + ResNet34 (21M parâmetros) |
-| **IoU (Intersection over Union)** | **72.21%** |
+| **IoU (Intersection over Union)** | **72.87%** |
 | **Dice Score** | **82.29%** |
-| **Dataset** | COCO val2017 (3.000 imagens) |
+| **Dataset** | COCO val2017 (~22.000 imagens segmentadas) |
+| **Resolução de inferência** | 256×256 (interno) |
 | **Inferência** | ~45ms (RTX 3050) |
 
 ![Training Curves](outputs/training_curves.png)
-
-### Desempenho
-
-* ✅ Segmentação pixel a pixel de alta precisão
-* ✅ Recorte perfeito de silhuetas (cabelo, mãos, roupas)
-* ✅ Separação precisa pessoa/fundo em cenários complexos
-* ✅ Otimizado para GPU NVIDIA (Mixed Precision)
-
-![Predictions](outputs/predictions.png)
 
 ---
 
@@ -43,9 +36,19 @@
 * ✅ Transfer Learning com ResNet34 (ImageNet)
 * ✅ Fine-tuning em duas fases (encoder congelado → descongelado)
 * ✅ Loss combinada: Dice + BCE (numericamente estável)
-* ✅ Mixed Precision (AMP) → ~2× velocidade, -40% VRAM
-* ✅ Gradient clipping + learning rate scheduler (Cosine Annealing)
-* ✅ Early stopping com checkpoint automático
+* ✅ Mixed Precision (bfloat16) → ~2× velocidade, -40% VRAM
+* ✅ Gradient clipping + Cosine Annealing LR scheduler
+* ✅ Early stopping com checkpoint automático do melhor epoch
+
+### 🌐 API (Flask)
+
+* ✅ Servidor web com interface visual moderna
+* ✅ Upload de foto por drag & drop
+* ✅ **Câmera ao vivo** com processamento em tempo real
+* ✅ Efeito Portrait Mode (fundo com blur gaussiano)
+* ✅ Controles de intensidade de blur e limiar de máscara
+* ✅ Download dos resultados (original, máscara, contorno, portrait)
+* ✅ Suporte a imagens em qualquer resolução
 
 ### 📊 Pipeline de Treino
 
@@ -55,13 +58,6 @@
 * ✅ Métricas IoU e Dice além do loss
 * ✅ Checkpoint completo (model + optimizer + epoch + métricas)
 
-### 🔧 Otimizações
-
-* ✅ Correção crítica: máscaras COCO são binárias (0/1)
-* ✅ Suporte a caracteres especiais no caminho (Windows)
-* ✅ Validação automática de arquivos de imagem
-* ✅ DataLoader otimizado para Windows
-
 ---
 
 ## 🏗️ Arquitetura
@@ -69,32 +65,32 @@
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    Input Image (RGB)                        │
-│                    512x512 pixels                           │
+│                  qualquer resolução                         │
 └────────────────────┬────────────────────────────────────────┘
+                     │ LongestMaxSize → 256px + Padding
                      │ Normalização ImageNet
-                     │ Data Augmentation (treino)
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 U-Net Encoder (ResNet34)                    │
 │  - Pré-treinado ImageNet                                    │
 │  - 4 blocos de convolução                                   │
-│  - Downsampling progressivo (512→256→128→64→32)            │
-│  - Features extraídas: bordas, texturas, formas            │
+│  - Downsampling progressivo (256→128→64→32→16)              │
+│  - Features extraídas: bordas, texturas, formas             │
 └────────────────────┬────────────────────────────────────────┘
-                     │ Bottleneck (32x32x512)
+                     │ Bottleneck (16x16x512)
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 U-Net Decoder                               │
-│  - Upsampling progressivo (32→64→128→256→512)              │
-│  - Skip connections do encoder                             │
-│  - Reconstrução da segmentação pixel a pixel               │
+│  - Upsampling progressivo (16→32→64→128→256)                │
+│  - Skip connections do encoder                              │
+│  - Reconstrução da segmentação pixel a pixel                │
 └────────────────────┬────────────────────────────────────────┘
-                     │
+                     │ Resize de volta para resolução original
                      ▼
 ┌─────────────────────────────────────────────────────────────┐
-│            Máscara de Segmentação (512x512)                │
-│  - Valores: 0.0 (fundo) ou 1.0 (pessoa)                    │
-│  - Silhueta completa da pessoa                             │
+│            Máscara de Segmentação (resolução original)      │
+│  - Valores: 0.0 (fundo) ou 1.0 (pessoa)                     │
+│  - Aplicação do blur gaussiano no fundo                     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -105,25 +101,28 @@
 ```
 projeto-segmentacao/
 ├── 📓 02_treinar_segmentacao.ipynb    # Notebook principal de treinamento
-├── 📄 requirements.txt                 # Dependências Python
-├── 📄 SETUP_AMBIENTE.md                # Guia de instalação detalhado
-├── 🐍 verificar_instalacao.py          # Script de verificação
-├── 📄 README.md                        # Este arquivo
-├── 🚫 .gitignore                       # Arquivos ignorados
+├── 🐍 api_segmentacao.py              # API Flask com inferência e portrait mode
+├── 🖥️  iniciar_servidor.bat           # Atalho para iniciar o servidor (Windows)
+├── 📄 requirements.txt                # Dependências Python
+├── 📄 README.md                       # Este arquivo
+├── 🚫 .gitignore
 │
-├── 📂 outputs/                         # Resultados do treino
-│   ├── training_curves.png            # Curvas de loss/IoU/Dice
-│   ├── predictions.png                # Visualização de predições
-│   └── segmentation_weights.pth       # Pesos finais (85MB)
+├── 📂 templates/
+│   └── index.html                    # Interface web (upload + câmera ao vivo)
 │
-├── 📂 checkpoints/                     # Checkpoints durante treino
-│   └── best_model.pth                 # Melhor modelo (completo)
+├── 📂 checkpoints/
+│   └── best_model.pth                # Melhor modelo treinado (~280 MB)
 │
-├── 📂 val2017/                         # Dataset COCO (não versionado)
-│   └── *.jpg                          # 5.000 imagens
+├── 📂 outputs/                        # Resultados gerados pelo treino
+│   ├── training_curves.png
+│   ├── training_history.json
+│   └── test_results.json
 │
-└── 📂 annotations/                     # Anotações COCO (não versionado)
-    └── instances_val2017.json         # Máscaras de segmentação
+└── 📂 archive/                        # Dataset (não versionado)
+    ├── xtrain/   (~18.700 imagens)
+    ├── ytrain/   (~18.700 máscaras)
+    ├── xtest/    (~3.700 imagens)
+    └── ytest/    (~3.700 máscaras)
 ```
 
 ---
@@ -133,9 +132,8 @@ projeto-segmentacao/
 ### Pré-requisitos
 
 * Python 3.10+
-* NVIDIA GPU com CUDA 11.8+ (RTX 3050 ou superior)
-* 10GB+ de espaço em disco para o dataset
-* Anaconda ou venv
+* NVIDIA GPU com CUDA (RTX 3050 ou superior recomendado)
+* Anaconda
 
 ### 1️⃣ Clonar o Repositório
 
@@ -147,109 +145,66 @@ cd segmentacao-portrait-mode
 ### 2️⃣ Criar Ambiente Virtual
 
 ```bash
-# Windows (Anaconda)
 conda create -n segmentacao python=3.10 -y
 conda activate segmentacao
-
-# Linux/Mac
-python -m venv venv
-source venv/bin/activate
 ```
 
 ### 3️⃣ Instalar PyTorch com CUDA
 
 ```bash
-# Com GPU (CUDA 11.8)
 conda install pytorch torchvision pytorch-cuda=11.8 -c pytorch -c nvidia -y
-
-# Sem GPU (apenas CPU - muito lento)
-pip install torch torchvision
 ```
 
 ### 4️⃣ Instalar Dependências
 
 ```bash
 pip install -r requirements.txt
-```
-
-### 5️⃣ Baixar Dataset COCO
-
-```bash
-# Baixar imagens val2017 (1GB)
-wget http://images.cocodataset.org/zips/val2017.zip
-unzip val2017.zip
-
-# Baixar anotações (241MB)
-wget http://images.cocodataset.org/annotations/annotations_trainval2017.zip
-unzip annotations_trainval2017.zip
-```
-
-**Estrutura esperada:**
-```
-segmentacao-portrait-mode/
-├── val2017/
-├── annotations/
-│   └── instances_val2017.json
-└── ...
-```
-
-### 6️⃣ Verificar Instalação
-
-```bash
-python verificar_instalacao.py
-```
-
-Deve exibir:
-```
-✓ Todas as bibliotecas instaladas
-✓ GPU detectada: NVIDIA GeForce RTX 3050
-✓ Dataset COCO encontrado (5000 imagens)
+pip install flask pillow
 ```
 
 ---
 
-## 🎯 Como Usar
+## 🌐 API
 
-### Treinar o Modelo
+### Iniciar o Servidor
 
+**Windows (mais fácil):** duplo clique em `iniciar_servidor.bat`
+
+**Ou via terminal:**
 ```bash
-# Abrir Jupyter
-jupyter notebook 02_treinar_segmentacao.ipynb
+conda activate segmentacao
+python api_segmentacao.py
 ```
 
-Ou no **Cursor/VS Code**: abra o notebook e execute as células em ordem.
+Acesse **`http://localhost:5000`** no navegador.
 
-**Tempo de treino:**
-* RTX 3050: ~2-3 horas (50 epochs)
-* RTX 3060/3070: ~1-2 horas
-* CPU: ~20+ horas (não recomendado)
+### Endpoints
 
-### Fazer Inferência (TO DO)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| `GET` | `/` | Interface web |
+| `POST` | `/predict` | Inferência — recebe imagem, retorna máscara + portrait em base64 |
+
+### Exemplo de uso programático
 
 ```python
-import torch
-import segmentation_models_pytorch as smp
-from PIL import Image
-import numpy as np
+import requests
 
-# Carregar modelo
-model = smp.Unet(
-    encoder_name="resnet34",
-    encoder_weights=None,
-    in_channels=3,
-    classes=1,
-    activation=None,
-)
-model.load_state_dict(
-    torch.load("outputs/segmentation_weights.pth", 
-               map_location="cpu", weights_only=True)
-)
-model.eval()
+with open("foto.jpg", "rb") as f:
+    resp = requests.post("http://localhost:5000/predict",
+        files={"image": f},
+        data={"threshold": 0.5, "blur_intensity": 51}
+    )
 
-# Processar imagem
-# (normalização ImageNet + preprocessing necessário)
-# ...
+data = resp.json()
+# data["portrait"]  → imagem portrait mode (base64 JPEG)
+# data["mask"]      → máscara binária (base64 JPEG)
+# data["coverage"]  → % de cobertura da pessoa na foto
 ```
+
+### Câmera ao Vivo
+
+Na interface web, clique na aba **"Camera ao Vivo"**, depois em **"Ligar Camera"**. O modelo processa um frame a cada intervalo configurável (0.5s–5s) e exibe o efeito portrait em tempo real.
 
 ---
 
@@ -260,81 +215,35 @@ model.eval()
 **Fase 1 (5 epochs):**
 * Encoder ResNet34 **congelado** (pesos ImageNet preservados)
 * Apenas decoder treina com `lr=2e-4`
-* Aprendizado rápido da tarefa de segmentação
 
 **Fase 2 (45 epochs):**
 * Encoder **descongelado** com `lr=2e-5` (10× menor)
 * Fine-tuning completo de toda a rede
-* Ajuste fino para o domínio COCO
 
 ### Técnicas de Otimização
 
 | Técnica | Benefício |
 |---------|-----------|
-| **Mixed Precision (AMP)** | ~2× velocidade, -40% VRAM |
+| **Mixed Precision (bfloat16)** | ~2× velocidade, -40% VRAM |
 | **Gradient Clipping** | Evita explosão de gradiente |
 | **Cosine Annealing** | LR decai suavemente |
 | **Data Augmentation** | Flip, rotação, elastic transform |
-| **Early Stopping** | Para quando não há melhoria |
-
-### Preprocessamento
-
-* **Crop:** Longest side → 512px (preserva aspect ratio)
-* **Padding:** Completa para 512x512 (border constant)
-* **Normalização:** ImageNet mean/std
-* **Augmentation:** Albumentations (flip, brightness, rotação, elastic)
+| **Early Stopping (patience=10)** | Para quando não há melhoria |
+| **Grad Accum (steps=2)** | Batch efetivo de 32 com 6 GB VRAM |
 
 ### Loss Function
 
 ```python
-Loss = 0.5 * DiceLoss + 0.5 * BCEWithLogitsLoss
+Loss = 0.5 * DiceLoss + 0.5 * BCEWithLogitsLoss(pos_weight=2.0)
 ```
-
-* **Dice Loss:** Otimiza sobreposição de máscaras (IoU)
-* **BCE Loss:** Mantém calibração pixel a pixel
-* **Logits:** Evita dupla passagem pelo sigmoid (mais estável)
-
----
-
-## 📊 Melhorias Implementadas
-
-| Categoria | Melhoria |
-|-----------|----------|
-| **Correção crítica** | Máscara COCO é binária (0/1) — não dividir por 255 |
-| **Reprodutibilidade** | `set_seed(42)` em torch/numpy/random/cudnn |
-| **Normalização** | Média e std ImageNet nas imagens |
-| **Augmentação** | Flip, brightness, rotação, elastic transform |
-| **Loss** | `DiceLoss + BCEWithLogitsLoss` (numericamente estável) |
-| **Fine-tuning** | Encoder congelado → descongelado com LR 10× menor |
-| **Precisão mista** | AMP + GradScaler (~2× velocidade, -40% VRAM) |
-| **Gradientes** | `zero_grad(set_to_none=True)` + clip norm 1.0 |
-| **Scheduler** | Cosine Annealing |
-| **Checkpoint** | Salva model + optimizer + epoch + métricas |
-| **Métricas** | IoU e Dice score além do loss |
-| **Windows** | Suporte a caracteres especiais no caminho |
 
 ---
 
 ## 🎨 Próximos Passos
 
-- [ ] **Conversão para ONNX** para inferência mais rápida
-- [ ] **API REST em FastAPI** para servir o modelo
-- [ ] **Interface web (ASP.NET Core)** para upload de imagens
-- [ ] **Implementação do efeito Portrait Mode** (blur no fundo)
-- [ ] **Suporte a vídeo** em tempo real
-- [ ] **Deploy** (Docker + Railway/Render)
-
----
-
-## 🤝 Contribuindo
-
-Contribuições são bem-vindas! Para contribuir:
-
-1. Fork o projeto
-2. Crie uma branch (`git checkout -b feature/NovaFeature`)
-3. Commit suas mudanças (`git commit -m 'Add: Nova feature'`)
-4. Push para a branch (`git push origin feature/NovaFeature`)
-5. Abra um Pull Request
+- [ ] Conversão para ONNX para inferência mais rápida
+- [ ] Deploy com Docker + Railway/Render
+- [ ] Suporte a vídeo (.mp4) com processamento batch
 
 ---
 
@@ -347,20 +256,17 @@ MIT License - veja [LICENSE](LICENSE) para detalhes.
 ## 👤 Autor
 
 **[@soninhoxs](https://github.com/soninhoxs)**  
-📧 srick8552@gamil.com
+📧 jhss2@cin.ufpe.br
 
 ---
 
 ## 🙏 Agradecimentos
 
-* PyTorch e TorchVision pela excelente biblioteca
+* PyTorch e TorchVision
 * Segmentation Models PyTorch pelo wrapper U-Net
 * COCO Dataset pela qualidade das anotações
 * Albumentations pela biblioteca de augmentation
-* Comunidade open-source de Machine Learning
 
 ---
 
 **⭐ Se este projeto foi útil, considere dar uma estrela!**
-
-**Desenvolvido com ❤️ | 2026**
